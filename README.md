@@ -1,9 +1,9 @@
 # FlowFloor
 
 Code for **FlowFloor**, a flow-matching model that generates VLSI floorplans on
-the [FloorSet-Lite](https://github.com/IntelLabs/FloorSet) benchmark,
-including its hard placement constraints (fixed, preplaced, boundary, grouping
-and multi-instantiation blocks).
+the [FloorSet-Lite](https://github.com/IntelLabs/FloorSet) benchmark. It
+handles all of FloorSet-Lite's constraint types: fixed-shape, preplaced,
+boundary, cluster and multi-instantiation (MIB) blocks.
 
 Each block is one **token**, a rectangle in normalized die coordinates:
 
@@ -15,20 +15,20 @@ A transformer predicts a velocity field that transports a sample from a
 constraint-aware base distribution to a finished layout, conditioned on the
 netlist connectivity, area budgets and placement constraints. Several
 candidates are sampled per problem and the best one is picked by a
-reference-free score. Every reported FlowFloor number comes from the raw model
-output; legalization is a separate, optional post-processing step
-([Legalization](#legalization-optional)).
+reference-free score. The numbers `FlowFloor_inference.py` reports come from
+the raw model output; legalization is a separate, post-processing
+step ([Legalization](#legalization-optional)).
 
 <p align="center">
-  <img src="docs/assets/flowfloor_denoising.gif" width="480"
+  <img src="flowfloor_denoising.gif" width="480"
        alt="FlowFloor turning a noisy initial layout into a floorplan over 50 ODE steps">
 </p>
 
 *FlowFloor (`flow3_const`) generating a floorplan for FloorSet-Lite test
 circuit 40 (`config_61`): 50 midpoint steps from the constraint-aware prior
-(t = 0) to the final layout (t = 1), best of 8 candidates. Colours mark
+(t = 0) to the final layout (t = 1), best of 8 candidates. Colors mark
 placement constraints (red cluster, olive boundary, green MIB, violet fixed,
-blue preplaced, grey none); dashed outlines are the reference solution.*
+blue preplaced, gray none); dashed outlines are the reference solution.*
 
 The trained models are on the Hugging Face Hub:
 [**HPAI-CS-BSC/FlowFloor**](https://huggingface.co/HPAI-CS-BSC/FlowFloor)
@@ -38,41 +38,46 @@ The trained models are on the Hugging Face Hub:
 
 ## Installation
 
-Python 3.9 or newer (tested on 3.11).
+Python 3.11 or newer.
 
 ```bash
 git clone --recursive https://github.com/HPAI-CS-BSC/FlowFloor.git
 cd FlowFloor
-pip install -r requirements.txt          # inference, training, flow analyses
-pip install "swanlab[dashboard]"         # optional, training-metric logging
+pip install -r requirements.txt
+pip install "swanlab[dashboard]"            # optional, training-metric logging
 pip install -r requirements-legalizer.txt   # optional, FlowFloor_legalize.py only
 ```
 
 `FloorSet/` is a Git submodule ([below](#floorset)), so clone with
 `--recursive`; in a clone made without it, run `git submodule update --init`.
-GitHub's *Download ZIP* leaves submodules out, so use `git clone`.
-
-No `PYTHONPATH` set-up is needed: the entrypoints work from any directory.
+GitHub's *Download ZIP* leaves submodules out, so use `git clone`. No
+`PYTHONPATH` set-up is needed: the entry points work from any directory.
 
 ## Data
 
-FloorSet-Lite is published by Intel Labs on the Hugging Face Hub
-([`IntelLabs/FloorSet`](https://huggingface.co/datasets/IntelLabs/FloorSet)).
-Extract it under `data/`:
+FloorSet-Lite is Intel Labs'
+[FloorSet](https://github.com/IntelLabs/FloorSet) benchmark. The **test
+partition** (the 100 benchmark circuits, needed for inference) comes from the
+FloorSet GitHub repository, at the commit the submodule is pinned to:
 
 ```bash
 mkdir -p data && cd data
-# Test partition: the 100 benchmark circuits, needed for inference
-wget https://huggingface.co/datasets/IntelLabs/FloorSet/resolve/main/LiteTensorDataTest.tar.gz
-tar -xzf LiteTensorDataTest.tar.gz          # -> data/LiteTensorDataTest/config_21 ... config_120
-# Training partition: 1M layouts, needed for training only (large)
-wget https://huggingface.co/datasets/IntelLabs/FloorSet/resolve/main/LiteTensorData_v2.tar.gz
-tar -xzf LiteTensorData_v2.tar.gz           # -> data/floorset_lite/worker_*/layouts*
+wget https://github.com/IntelLabs/FloorSet/archive/62734a5c14fc50c963dfb994a02e6d4a67695aa1.tar.gz -O FloorSet.tar.gz
+tar -xzf FloorSet.tar.gz --strip-components=1 FloorSet-62734a5c14fc50c963dfb994a02e6d4a67695aa1/LiteTensorDataTest && cd ..
 ```
 
-The test partition also ships inside the `FloorSet/` submodule, as
-`FloorSet/LiteTensorDataTest/` (the same files). To use that copy instead of
-downloading it, set `dataset.test_path: FloorSet/LiteTensorDataTest` in the config.
+This gives `data/LiteTensorDataTest/config_21` … `config_120`, where the shipped
+configs read it.
+
+The **training partition** (1M layouts, needed for training only) is not in the
+FloorSet GitHub repository: FloorSet's own loader downloads it from Intel Labs'
+Hugging Face dataset. To fetch it directly:
+
+```bash
+mkdir -p data && cd data
+wget https://huggingface.co/datasets/IntelLabs/FloorSet/resolve/main/LiteTensorData_v2.tar.gz
+tar -xzf LiteTensorData_v2.tar.gz && cd ..   # -> data/floorset_lite/worker_*/layouts*
+```
 
 ## Pretrained models
 
@@ -81,23 +86,21 @@ The trained checkpoints are on the Hugging Face Hub at
 one per phase of the [training curriculum](#training). All three have the same
 architecture (97.6M parameters):
 
-| File | Training phase | Notes |
-|------|----------------|-------|
-| `flow1.pt` | 1: velocity | pure flow-matching model; navigate the floorplan space with straight trajectories |
-| `flow2_hpwl.pt` | 2: + HPWL | wirelength-oriented sampling; ensemble member |
-| **`flow3_const.pt`** | 3: + area, bounding-box area, overlap | constraint-aware sampling; ensemble member |
+| File | Training phase | Use it for |
+|------|----------------|------------|
+| `flow1.pt` | 1, from scratch | navigate the floorplan space with straight trajectories |
+| `flow2_hpwl.pt` | 2, from phase 1 | wirelength-oriented sampling; ensemble member |
+| **`flow3_const.pt`** | 3, from phase 2 | constraint-aware sampling; ensemble member |
 
 ```bash
-pip install huggingface_hub
+pip install -U huggingface_hub     # the `hf` command needs a recent version
 hf download HPAI-CS-BSC/FlowFloor flow3_const.pt --local-dir checkpoints
-# all three:  hf download HPAI-CS-BSC/FlowFloor --include "*.pt" --local-dir checkpoints
+# all three: hf download HPAI-CS-BSC/FlowFloor --include "*.pt" --local-dir checkpoints
 ```
 
 This places the model at `checkpoints/flow3_const.pt`, where the shipped
-configs expect it. Each file is a full training checkpoint (about 1.17 GB): the
-EMA weights under `model_state_dict`, plus the optimizer and scheduler state and
-the loss curves. See the [model card](https://huggingface.co/HPAI-CS-BSC/FlowFloor)
-for details.
+configs expect it. The [model card](https://huggingface.co/HPAI-CS-BSC/FlowFloor)
+describes the checkpoint contents and the model.
 
 ## Inference
 
@@ -115,33 +118,27 @@ layout is selected over the pool. A GPU is used when available; the shipped
 config (4 circuits, 5 candidates) runs fine on a CPU.
 
 To reproduce the paper's numbers, run the paper-scale config: best of 200
-candidates on all 100 test circuits, with the paper's selection weights.
+candidates on all 100 test circuits, with the paper's selection weights. It
+needs a GPU.
 
 ```bash
 python FlowFloor_inference.py configs/FlowFloor_inference_all.yml
 ```
 
-It needs a GPU: 200 candidates × 100 circuits is 20,000 sampled layouts, all of
-them saved for `FlowFloor_legalize.py`.
-
-Optional **sampling guidance** (`sampling.guidance_scale`, off by default) adds
-the negative gradient of analytic wirelength, overlap and area penalties to
-the model's velocity at every solver step; the model itself is unchanged.
-
 **See [`tutorial_inference.md`](tutorial_inference.md) for the full
-walkthrough**: configuration, outputs, metrics and reproducibility.
+walkthrough**: configuration, outputs, metrics, guidance, ensembles and
+reproducibility.
 
 ## Flow analyses
 
 Two scripts study the learned flow itself rather than the final layouts. Both
-take the same `models:` list as inference (several models are compared on the
-same circuits and the same base noise), run on all 100 test circuits by
-default, and need no extra dependencies.
+take the same `models:` list as inference and run on all 100 test circuits by
+default.
 
 | Script | Question | Main outputs |
 |--------|----------|--------------|
-| `FlowFloor_curvature.py` | How straight are the sampled trajectories, and how many ODE steps does a model need? Straightness estimators of Bansal et al. ([arXiv:2410.14949](https://arxiv.org/abs/2410.14949)) on a fine reference trajectory, then the same candidates re-integrated from the same noise at fewer steps. | `per_candidate.csv`, `sweep.csv`, `aggregated.json`; `plots/accel_profile.png`, `sweep_error_vs_n.png`, `sweep_quality_vs_n.png` |
-| `FlowFloor_diversity.py` | Does the flow keep the topological variety of its base noise? Entropy of the transitively reduced constraint graphs over N candidates, generated vs base noise. | `per_sample.csv`, `k_curve.csv`, `aggregated.json`; `plots/h_vs_nblocks.pdf`, `k_convergence.pdf` |
+| `FlowFloor_curvature.py` | How straight are the sampled trajectories, and how many ODE steps does a model need? Straightness estimators of Bansal et al. ([arXiv:2410.14949](https://arxiv.org/abs/2410.14949)), then a step-count sweep from the same noise. | `per_candidate.csv`, `sweep.csv`, `aggregated.json`, `plots/` |
+| `FlowFloor_diversity.py` | Does the flow keep the topological variety of its base noise? Entropy of the transitively reduced constraint graphs over N candidates, generated vs base noise. | `per_sample.csv`, `k_curve.csv`, `aggregated.json`, `plots/` |
 
 ```bash
 python FlowFloor_curvature.py                       # configs/FlowFloor_curvature.yml
@@ -149,15 +146,18 @@ python FlowFloor_diversity.py                       # configs/FlowFloor_diversit
 python FlowFloor_diversity.py --replot <run_dir>    # re-render the PDFs, no sampling
 ```
 
-The defaults (20 candidates over 200 steps plus an 11-point step sweep;
-200 candidates per circuit for diversity) are sized for a GPU. Set
-`dataset.sample_indices` to a short list for a quick run on a CPU.
+The defaults are sized for a GPU. Set `dataset.sample_indices` to a short list
+for a quick run on a CPU.
 
 ## Legalization (optional)
 
-FlowFloor's layouts are evaluated as generated. To turn them into strictly
-legal floorplans, `FlowFloor_legalize.py` runs a convex legalizer over the
-candidates a finished inference run saved:
+FlowFloor's layouts are evaluated as generated. To turn them into
+overlap-free floorplans, `FlowFloor_legalize.py` runs a convex legalizer over
+the candidates a finished inference run saved. The legalizer enforces
+non-overlap, die containment, block areas and the fixed and preplaced shapes
+as hard constraints. MIB, cluster and boundary constraints are soft: a
+legalized layout can still violate them, and FloorSet's `estimate_cost`
+reports those violations.
 
 ```bash
 pip install -r requirements-legalizer.txt
@@ -166,19 +166,11 @@ python FlowFloor_inference.py            # with save_results: true (the default)
 python FlowFloor_legalize.py
 ```
 
-The saved candidates of a circuit, pooled over all the run's models, are
-legalized on a pool of CPU processes with a die-size search per circuit: dies
-are tried from small to large, and the search stops at the first die size at
-which any candidate of the circuit legalizes. One of the candidates legalized
-there is then selected with the same rule as inference and scored with
-FloorSet's `estimate_cost`; each `sample_XXXX/metrics.json` lists it next to the
-raw selection for comparison. For the paper's numbers, legalize the run of
-`configs/FlowFloor_inference_all.yml`. The
-legalizer (CasADi / IPOPT) was written by the authors of CPUPC and is included
-in `cpupc_legalizer/` with their credit; its formulation is described in
-[`docs/legalizer.md`](docs/legalizer.md). One solve of a 120-block circuit takes
-about a minute and 2.5 GB of memory, and the number of parallel workers is
-capped by the available memory accordingly.
+One legalized candidate per circuit is selected with the same rule as
+inference and scored with FloorSet's `estimate_cost`; each
+`sample_XXXX/metrics.json` lists it next to the raw selection. The legalizer
+(CasADi / IPOPT) was written by the authors of CPUPC and is included in
+`cpupc_legalizer/` with their credit. It runs on CPU.
 
 ## Training
 
@@ -189,7 +181,7 @@ previous phase's best checkpoint and adds loss terms:
 |-------|--------|-------|------------|--------|
 | 1 | `configs/FlowFloor_training_phase1.yml` | `flowfloor_flow1` | velocity | 120 |
 | 2 | `configs/FlowFloor_training_phase2.yml` | `flowfloor_flow2_hpwl` | velocity + HPWL | 120 |
-| 3 | `configs/FlowFloor_training_phase3.yml` | `flowfloor_flow3_const` | velocity + HPWL + area + bounding-box area + overlap | 160 |
+| 3 | `configs/FlowFloor_training_phase3.yml` | `flowfloor_flow3_const` | velocity + HPWL + block area + bounding-box area + overlap | 160 |
 
 ```bash
 python FlowFloor_training.py configs/FlowFloor_training_phase1.yml
@@ -202,17 +194,14 @@ python FlowFloor_training.py configs/FlowFloor_training_phase3.yml
 torchrun --nproc_per_node=4 FlowFloor_training.py configs/FlowFloor_training_phase1.yml
 ```
 
-Each run writes `outputs/<model>_<timestamp>_<rand>/` (e.g.
-`outputs/flowfloor_flow1_<timestamp>_<rand>/`) with `best_checkpoint.pt` (EMA
-weights), the loss curves and a report. A
-`best_checkpoint.pt` can be passed directly to inference as `checkpoint_path`.
+Each run writes `outputs/<model>_<timestamp>_<rand>/` with `best_checkpoint.pt`
+(EMA weights), the loss curves and a report. A `best_checkpoint.pt` can be
+passed directly to inference as `checkpoint_path`.
 
-### Base-distribution ablation
-
-`base_noise.mode` in the training config selects the prior `x_0` the flow
-starts from: `informative` (the paper's constraint-aware prior), or the
-conditioning-free ablation arms `uniform` and `gaussian`. The mode is stored
-in every checkpoint and inference automatically samples from the same one.
+`base_noise.mode` in the training config selects the base distribution:
+`informative` (the paper's constraint-aware prior, the default), or the
+ablation arms `uniform` and `gaussian`. Inference samples each model from the
+prior it was trained with; the three released checkpoints use `informative`.
 
 ---
 
@@ -220,133 +209,42 @@ in every checkpoint and inference automatically samples from the same one.
 
 | Path | What it is |
 |------|------------|
-| `lite_floorplanning/` | **The core package**: model, dataset handling, training, sampling, evaluation, figures. |
-| `FlowFloor_training.py` | Training entrypoint. |
-| `FlowFloor_inference.py` | Inference entrypoint: best-of-K sampling over one or more models (single checkpoints and/or ensembles) on chosen test samples, with metrics and per-sample figures. |
+| `lite_floorplanning/` | **The core package** (below). |
+| `FlowFloor_training.py` | Training entry point. |
+| `FlowFloor_inference.py` | Inference entry point: best-of-K sampling over one or more models (single checkpoints and/or ensembles) on chosen test circuits, with metrics and figures. |
 | `FlowFloor_curvature.py`, `FlowFloor_diversity.py` | Flow analyses: trajectory straightness and step count; topological diversity. |
 | `FlowFloor_legalize.py` | Optional legalization and scoring of the candidates an inference run saved. |
 | `configs/` | YAML configs: inference (the quick tutorial run and the paper-scale `FlowFloor_inference_all.yml`), the flow analyses, legalization, and the three training phases. |
-| `cpupc_legalizer/` | The floorset convex legalizer by the authors of CPUPC, and its FloorSet-Lite I/O (see [Legalization](#legalization-optional)). |
-| `docs/legalizer.md` | The legalizer's optimization problem. |
+| `cpupc_legalizer/` | The convex legalizer by the authors of CPUPC, and its FloorSet-Lite I/O. |
 | `FloorSet/` | Git submodule: Intel Labs' FloorSet, whose cost function scores every layout (see below). |
 
-### The `lite_floorplanning/` package
+The modules of `lite_floorplanning/`:
 
-Modules, in dependency order:
-
-**`dataset.py`**: turns raw FloorSet tensors into per-block tokens.
-
-- `compute_block_features(...)` builds the `(N, 27)` conditioning vector per
-  block. The module docstring documents its layout; other modules index it via
-  the `FEAT_*` constants.
-- `build_grad_mask(...)` marks coordinates that must not move: `fixed` blocks
-  freeze `w, h`; `preplaced` blocks freeze all four.
-- `build_null_block_features()` is the hand-crafted "null" token used for
-  classifier-free guidance (CFG).
-- `FloorplanDatasetLite` / `FloorplanDatasetLiteTest` are the train / test datasets.
-- `FloorplanCollate` pads to `max_blocks` and builds the attention masks
-  (`gsa` = padding-only self-attention, `rca` = connectivity-restricted self-attention).
-
-**`models/`** (`layers.py`, `flow_model.py`, `ensemble.py`)
-
-- `FloorplanFlowModel` predicts the flow velocity of each block token.
-  `FloorplanEmbedding` projects the rectangle into the hidden dimension, with
-  no per-index identity embedding, so the model is permutation-equivariant over
-  blocks. Each `FloorplanAttentionBlock` has two self-attentions (global +
-  connectivity-restricted), a cross-attention into the encoded block features
-  and an FFN; time enters through AdaLN-Zero. Padded and immutable coordinates
-  get zero velocity (`padd_mask`, `grad_mask`), which is what keeps fixed and
-  preplaced blocks exactly in place.
-- `step(...)` integrates one ODE step (`euler`, `midpoint`, or `rk4`)
-  and optionally applies CFG: `v = (1+w)·v_cond − w·v_uncond`.
-- `EnsembleFlowModel` combines several checkpoints behind the same interface,
-  either per step (`greedy`: each step is taken by the member whose extrapolated
-  layout scores best) or by weighted velocity average (`avg`).
-
-**`geometry_utils.py`**
-
-- `sample_flow_base_noise(...)` draws the base distribution `x_0`. The
-  informative prior snaps boundary blocks to their edge, seeds pin-connected
-  blocks at their pin centroid, pulls clusters together and gives MIB groups a
-  shared shape, so several constraints start satisfied rather than having to
-  be learned.
-- Differentiable loss terms: `compute_rect_overlap_loss_batched` (overlap),
-  `compute_hpwl_batched` / `compute_hpwl_p2b_batched` (wirelength), `rect_area`.
-
-**`training.py`**: `train_floorplan_flow(...)`. The loss is a weighted sum of
-terms, each divided by its value at the start of the run so the weights are
-comparable:
-
-| Component | Meaning |
-|-----------|---------|
-| `velocity` | flow-matching MSE (the core objective) |
-| `area` / `global_area` | per-block area budget / bounding-box area |
-| `overlap` | pairwise rectangle overlap |
-| `hpwl` | half-perimeter wirelength (block-to-block + pin-to-block) |
-| `constraints` | differentiable proxies for fixed/preplaced/MIB/cluster (unused in the paper) |
-
-Also supports DDP, gradient accumulation, EMA weights (what gets validated and
-checkpointed) and the curriculum resumes above.
-
-**`sampling.py`**: `sample_floorplan_batch(...)` integrates K candidates of one
-problem as a single batch: draw `x_0`, integrate the velocity field over
-`n_steps`, return the trajectory.
-
-**`guidance.py`**: the optional sampling guidance. `make_floorplan_guidance_fn`
-builds the correction `g(x, t, v)` from the analytic penalties `overlap`,
-`hpwl_b2b`, `hpwl_p2b`, `area` and `global_area`, each with a time schedule
-(`const`, `ramp_up`, `ramp_down`, `gate`). It draws no random numbers, so a
-guided run starts from the same base noise as an unguided one with the same seed.
-
-**`model_entries.py`**: the `models:` config schema shared by inference and the
-flow analyses (plain checkpoints or ensembles, base-noise override), a
-checkpoint cache, and `sample_candidates(...)`, the seeded best-of-K pool.
-
-**`curvature.py` / `diversity.py`**: the post-hoc estimators behind the flow
-analyses (straightness from a sampled trajectory; constraint-graph entropy of a
-candidate pool). No model calls.
-
-**`proxy_score.py`**: reference-free scoring. `select_scores(...)` is the
-selection rule used to pick the reported candidate from a best-of-K pool:
-min-max normalized HPWL and area plus absolute constraint-violation penalties.
-Also hosts the time-scheduled proxy the greedy ensemble uses at each step.
-
-**`evaluation.py`**: scores layouts and aggregates runs.
-
-- Converts tokens to polygons and scores them with FloorSet's unmodified
-  `estimate_cost`, **the source of truth** for wirelength, area and constraint
-  violations. The module's own `estimate_cost` calls it as is and adds
-  wirelength and area deltas normalized by the reference solution.
-- Adds continuous metrics that measure how far a layout is from legal, not
-  just pass/fail: `boundary_distance`, `mib_distance`, `cluster_distance`,
-  `overlap`, `area_budget`.
-- `candidate_eval(...)` is the reference-free per-candidate evaluation that
-  selection uses; `aggregate_and_save_test_metrics(...)` rolls a run up into JSON.
-
-**`inference_utils.py`**: config loading and path resolution (relative paths
-resolve against the repository root), model construction and checkpoint
-loading, seeding, run-directory naming, summary statistics, run report.
-
-**`visualization.py`**: training loss curves; the inference diagnostics
-`animate_denoising`, `plot_filmstrip`, `plot_velocity_quiver`,
-`plot_center_traces`, `plot_pred_vs_gt`; the shared styling of the
-flow-analysis plots; and the layout view `visualize_lite`, adapted from
-FloorSet's `visualize.py`.
-
----
+| Module | Contents |
+|--------|----------|
+| `dataset.py` | FloorSet tensors to block tokens, the 27-dim conditioning vector, train/test datasets, padding and attention masks |
+| `models/` | the velocity-field transformer (`flow_model.py`, `layers.py`) and checkpoint ensembles (`ensemble.py`) |
+| `geometry_utils.py` | the base distributions and the differentiable overlap, wirelength and area terms |
+| `training.py` | the training loop (DDP, gradient accumulation, EMA, curriculum resumes) |
+| `sampling.py` | batched ODE integration of the candidates of one circuit |
+| `guidance.py` | the optional geometry guidance |
+| `model_entries.py` | the `models:` config schema, checkpoint cache and seeded best-of-K pool |
+| `proxy_score.py` | the reference-free selection score |
+| `evaluation.py` | scoring with FloorSet's `estimate_cost`, plus continuous distance-to-legal metrics |
+| `curvature.py`, `diversity.py` | the estimators behind the flow analyses |
+| `inference_utils.py` | config loading, path resolution, model loading, seeding, run reports |
+| `visualization.py` | loss curves, inference figures and the layout view |
 
 ## `FloorSet/`
 
 A Git submodule of Intel Labs'
 [FloorSet repository](https://github.com/IntelLabs/FloorSet), pinned to commit
 `62734a5` and used unmodified under its own Apache-2.0 license
-(`FloorSet/LICENSE`). FlowFloor uses it to **compute the cost metrics**: every
-reported number comes from its `cost.estimate_cost`, which is the same at this
-commit as in the version the paper's numbers were computed with.
-`lite_floorplanning.evaluation.estimate_cost` calls it as is and only adds
-normalized fields. The floorplan views (`Layout_*.png`) are drawn by
-`lite_floorplanning.visualization.visualize_lite`, adapted from FloorSet's
-`visualize.py`; the changes are listed in its source.
+(`FloorSet/LICENSE`). FlowFloor **computes every metric** with its
+`cost.estimate_cost`, which is the same at this commit as in the version the
+paper's numbers were computed with. The floorplan views (`Layout_*.png`) are
+drawn by `lite_floorplanning.visualization.visualize_lite`, adapted from
+FloorSet's `visualize.py`; the changes are listed in its source.
 
 ## Citation
 

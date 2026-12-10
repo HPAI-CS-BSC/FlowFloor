@@ -6,9 +6,8 @@ The FlowFloor numbers reported by ``FlowFloor_inference.py`` (and in the paper)
 are raw model output. This script is a separate, optional post-processing step:
 it takes a finished inference run that was saved with ``save_results: true`` and
 runs the floorset convex legalizer (CasADi / IPOPT, ``cpupc_legalizer/``; written
-by the authors of CPUPC, see docs/legalizer.md) on the saved candidates of every
-sample, then scores the result the way inference scores raw layouts. CPU only,
-no model.
+by the authors of CPUPC) on the saved candidates of every sample, then scores
+the result the way inference scores raw layouts. CPU only, no model.
 
   1. Input: ``input_run_dir`` — an inference run directory or its
      ``saved_layouts/``. Every ``<model>/sample_<idx>/`` holding an ``input.pth``
@@ -20,8 +19,8 @@ no model.
   2. Die-size search, per sample set: ``legalizer.n_die_scales`` die scales,
      ascending from each candidate's block bounding box (0) to the pin frame
      (1), solved in parallel on ``legalizer.n_workers`` CPU processes. The set
-     stops at the first scale where ANY of its candidates legalizes (see
-     docs/legalizer.md, section 0, for the exact policy). A failed solve is
+     stops at the first scale where ANY of its candidates legalizes; only the
+     candidates that succeed at that scale count as legalized. A failed solve is
      recorded and never aborts the run.
   3. Score, per sample: ``candidate_eval`` on every legalized candidate of the
      set, pick one with ``select_best_by`` (and the ``selection:`` weights) over

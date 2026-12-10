@@ -164,13 +164,15 @@ def save_candidate_trajectory(combo_dir: str, cand_idx: int, prep: dict, traject
 def _label_contents(prep: dict, polys) -> list:
     """``[[metrics, polygons]]``: the dataset's ``*_label.pth`` layout. Polygons
     are stacked to ``(n_blocks, 5, 2)`` — every lite block is a rectangle, so all
-    have the same 5 (closed) vertices — in fp16, FloorSet's solution format.
+    have the same 5 (closed) vertices — in fp32. (FloorSet's own solutions are
+    fp16, but candidates sit at continuous positions, where fp16's 0.25-unit
+    resolution on a ~300-unit die would shift the re-scored metrics and hand
+    FlowFloor_legalize.py rounded fixed-block shapes.)
 
     ``metrics`` stays the REFERENCE solution's metrics, not the candidate's:
-    that field is what ``estimate_cost`` reads as its target, so keeping it makes
-    the saved pair a valid FloorSet sample that re-scores to the same numbers
-    this run reports. The candidate's own metrics live in ``metrics.json``."""
-    return [[prep["metrics"], torch.stack([poly.to(torch.float16) for poly in polys])]]
+    that field is what ``estimate_cost`` reads as its target The candidate's own
+    metrics live in ``metrics.json``."""
+    return [[prep["metrics"], torch.stack([poly.to(torch.float32) for poly in polys])]]
 
 
 # --------------------------------------------------------------------------- #

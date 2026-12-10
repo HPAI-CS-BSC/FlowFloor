@@ -1,10 +1,10 @@
 # Config for FlowFloor_legalize.py — optional legalization of the candidates a
 # FlowFloor_inference.py run saved (save_results: true). CPU only, no model:
 # the saved candidates of every sample, pooled over the run's models, go
-# through the floorset convex legalizer (cpupc_legalizer/, CasADi/IPOPT; see
-# docs/legalizer.md) with a die-size search per sample, then one legalized
-# candidate per sample is selected and scored with FloorSet's estimate_cost, as
-# inference does for raw candidates. Outputs: sample_XXXX/metrics.json per
+# through the floorset convex legalizer (cpupc_legalizer/, CasADi/IPOPT) with a
+# die-size search per sample, then one legalized candidate per sample is
+# selected and scored with FloorSet's estimate_cost, as inference does for raw
+# candidates. Outputs: sample_XXXX/metrics.json per
 # sample, legalized_layouts/<model>/sample_XXXX/ for the legalized candidates.
 # Needs: pip install -r requirements-legalizer.txt
 

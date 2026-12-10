@@ -20,27 +20,16 @@ see §7).
 
 ### Software
 
-Python 3.9 or newer (tested on 3.11). Install the dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-| Package | Why it is needed |
-|---------|------------------|
-| `torch` (>= 2.0) | the model and the ODE sampler |
-| `numpy` | metric aggregation |
-| `shapely` | polygon geometry behind FloorSet's cost metrics |
-| `matplotlib` + `pillow` | figures and the denoising GIF |
-| `pyyaml` | reading the config |
-| `tqdm` | progress bar |
-| `requests` | imported by FloorSet's `utils.py` (no network access at run time) |
+Python 3.11 or newer, with the packages in `requirements.txt` (§3 installs
+them).
 
 `FloorSet/` is a Git submodule: clone the repository with `--recursive`, or
-run `git submodule update --init` in an existing clone (see the README). No
-other set-up is needed: the script puts the repository root and `FloorSet/`
+run `git submodule update --init` in an existing clone. No other set-up is
+needed: the script puts the repository root and `FloorSet/`
 on `sys.path` itself, so you do **not** have to export `PYTHONPATH`, install
-the project, or run from any particular directory.
+the project, or run from any particular directory. (A config path given on
+the command line resolves against your current directory; the paths *inside*
+the config resolve against the repository root.)
 
 ### Hardware
 
@@ -62,7 +51,9 @@ GPU a larger `n_candidates` costs far less than proportionally more time.
 ## 2. Data layout
 
 Two things must be in place before the first run, at the paths the shipped
-config points to (see the README for the download commands):
+config points to: the model checkpoint, from the Hugging Face Hub, and the
+FloorSet-Lite test partition, from FloorSet's GitHub repository (§3 has the
+commands):
 
 ```
 FlowFloor/
@@ -71,30 +62,33 @@ FlowFloor/
 ├── checkpoints/
 │   └── flow3_const.pt                   # trained FlowFloor model (the paper's), from the Hub
 ├── data/
-│   └── LiteTensorDataTest/              # FloorSet-Lite test partition
+│   └── LiteTensorDataTest/              # FloorSet-Lite test partition, from FloorSet's GitHub
 │       ├── config_21/
 │       │   ├── litedata_1.pth           # inputs  (constraints, connectivity, pins)
 │       │   └── litelabel_1.pth          # reference solution + its metrics
 │       ├── config_22/
-│       └── ...                          # config_21 … config_120 = 100 test cases
+│       └── ...                          # config_21 … config_120 = 100 test circuits
 ├── lite_floorplanning/                  # the core package
 └── FloorSet/                            # Intel Labs' FloorSet (Git submodule): cost metrics
 ```
 
-The test partition is the 100 standard FloorSet-Lite test circuits published
-by Intel Labs (see `FloorSet/README.md`). The loader scans `config_21` …
-`config_120`, so index `0` is `config_21` and index `99` is `config_120`.
-
-To keep the data elsewhere, edit the paths in the config — see §5. Relative
-paths are resolved against the repository root, never the shell's working
-directory, so the defaults work no matter where you launch from.
+The loader scans `config_21` … `config_120`, so index `0` is `config_21` and
+index `99` is `config_120`. To keep the data elsewhere, edit the paths in the
+config (§5).
 
 ---
 
 ## 3. Quick start
 
 ```bash
+git clone --recursive https://github.com/HPAI-CS-BSC/FlowFloor.git
+cd FlowFloor
 pip install -r requirements.txt
+pip install -U huggingface_hub     # the `hf` command needs a recent version
+hf download HPAI-CS-BSC/FlowFloor flow3_const.pt --local-dir checkpoints
+mkdir -p data && cd data
+wget https://github.com/IntelLabs/FloorSet/archive/62734a5c14fc50c963dfb994a02e6d4a67695aa1.tar.gz -O FloorSet.tar.gz
+tar -xzf FloorSet.tar.gz --strip-components=1 FloorSet-62734a5c14fc50c963dfb994a02e6d4a67695aa1/LiteTensorDataTest && cd ..
 python FlowFloor_inference.py
 ```
 
@@ -138,7 +132,7 @@ outputs/FlowFloor_inference_<timestamp>_<rand>/
 │   ├── denoising.gif                    # the denoising trajectory, step by step
 │   ├── filmstrip.png                    # snapshots at evenly spaced times
 │   ├── velocity_quiver.png              # the predicted velocity field at several times
-│   ├── center_traces.png                # path each block centre travels, coloured by time
+│   ├── center_traces.png                # path each block center travels, colored by time
 │   ├── Layout_10_predicted.png          # FloorSet polygon + connectivity view
 │   └── Layout_10_ground_truth.png
 └── saved_layouts/                       # save_results: true (the shipped default)
@@ -155,7 +149,11 @@ outputs/FlowFloor_inference_<timestamp>_<rand>/
 
 `input.pth` and every `*_label.pth` use FloorSet-Lite's own file format: pair
 `input.pth` (as a `litedata_*.pth`) with any label file (as a `litelabel_*.pth`)
-to load that layout with FloorSet's tools or re-score it with `estimate_cost`.
+to load that layout with FloorSet's tools. The polygons are stored in fp32, not
+FloorSet's fp16, so the saved layout is the one that was scored. To re-score it
+with `estimate_cost`, also pass the reference polygons from the circuit's
+original `litelabel_*.pth` (`target_poly`, used for the fixed/preplaced
+checks); the label file's `metrics` field already holds the reference metrics.
 
 ### Reading the metrics
 
@@ -253,10 +251,12 @@ sampling:
 
 ### Geometry guidance (optional)
 
-Off by default (`guidance_scale: 0`). When enabled, every solver evaluation
-adds the negated gradient of analytic geometry penalties to the model's
-velocity, `v ← v + guidance_scale · g(x, t, v)`, with the model frozen. It is
-independent of `cfg_scale`, which reweights the model's own velocity.
+Off by default. It takes both a `sampling.guidance:` block (below) and a
+non-zero `guidance_scale`; either one alone does nothing. When enabled, every
+solver evaluation adds the negated gradient of analytic geometry penalties to
+the model's velocity, `v ← v + guidance_scale · g(x, t, v)`, with the model
+frozen. It is independent of `cfg_scale`, which reweights the model's own
+velocity.
 
 ```yaml
 sampling:
@@ -274,22 +274,17 @@ sampling:
 ```
 
 A term weight is a number (constant in `t`) or a schedule: `const`, `ramp_up`,
-`ramp_down` or `gate`. The schedule above favours wirelength early and overlap
+`ramp_down` or `gate`. The schedule above favors wirelength early and overlap
 late, so the trajectory finishes legal. Each term costs one small backward pass
-per solver evaluation and no extra network forwards. The block is validated
-before any sampling starts (an unknown term or schedule stops the run), and
-`inference_report.txt` records a one-line summary of it.
+per solver evaluation and no extra network forwards.
 
 Calibrate `guidance_scale` so that `guidance_scale · |g|` is roughly 10–30 % of
 `|v|`; `guidance: {debug: true}` prints both at every evaluation. Guidance
 draws no random numbers, so candidate *k* starts from the same `x_0` with and
 without it, and a guided run is directly comparable to an unguided one.
 
-The guidance penalties are not smooth (two blocks either overlap or they do
-not), so floating-point rounding can grow under guidance. Batched and
-one-at-a-time integration then usually agree, but an occasional candidate ends
-up visibly different. This happens when `candidate_batch_size` changes, and
-for greedy ensembles, which always sample one candidate at a time. Rerunning
+The guidance penalties are not smooth, so under guidance changing
+`candidate_batch_size` can occasionally change a candidate visibly. Rerunning
 the same config still reproduces the same layouts.
 
 ### Saving layouts
@@ -332,16 +327,16 @@ models:
       weights: [0.5, 0.5]
 ```
 
-Each distinct checkpoint is built and loaded exactly once and shared by
-reference, so listing a checkpoint in several entries costs no extra memory.
 Greedy ensembles pick a member per step for one layout at a time, so their
 candidates are sampled one after another rather than as a batch.
 
 ### Base distribution
 
-Every checkpoint records the base distribution `x_0` it was trained with
-(`informative`, `uniform` or `gaussian`; see the README), and each model is
-sampled from its own. Ensemble members must agree. To deliberately sample a
+Each model is sampled from the base distribution `x_0` it was trained with
+(`informative`, `uniform` or `gaussian`; see the README). Checkpoints trained
+with this code record it; a checkpoint that does not, such as the three
+released ones, is sampled from `informative`, the default and the prior they
+were trained with. Ensemble members must agree. To deliberately sample a
 model from a different prior (a cross-prior probe), override it on the entry:
 
 ```yaml
@@ -376,7 +371,7 @@ metrics can differ in the last digits between machines.
 
 ---
 
-## 7. Optional: legalizing the saved candidates
+## 7. Legalizing the saved candidates
 
 The numbers above are raw model output: a selected layout can still have small
 overlaps. `FlowFloor_legalize.py` is a separate, CPU-only post-processing step
@@ -389,14 +384,15 @@ python FlowFloor_legalize.py
 ```
 
 The saved candidates of each circuit, pooled over the run's models, go
-through a convex legalizer (CasADi/IPOPT, written by the CPUPC authors; see
-`docs/legalizer.md`) with a die-size search per circuit: die scales are tried
-from the block bounding box up to the pin frame, and the circuit stops at the
-first scale where any of its candidates legalizes (only those count as
-legalized). One legalized candidate per circuit is selected with the same rule
-as inference, and it is scored with FloorSet's `estimate_cost`. Each
-`sample_XXXX/metrics.json` keeps the inference run's raw selection under `raw`
-for a side-by-side comparison, and `legalization_report.txt` tabulates raw
-against legalized medians. A
-120-block circuit takes about a minute and 2.5 GB of memory per candidate; the
-number of parallel workers is capped by the available memory.
+through a convex legalizer (CasADi/IPOPT, written by the authors of CPUPC).
+It enforces non-overlap, die containment, block areas and the fixed and
+preplaced shapes as hard constraints. MIB, cluster and boundary constraints
+are soft: a legalized layout can still violate them, and `estimate_cost`
+counts those violations. One legalized candidate per circuit is selected with
+the same rule as inference and scored with FloorSet's `estimate_cost`.
+
+Each `sample_XXXX/metrics.json` keeps the inference run's raw selection under
+`raw` for a side-by-side comparison, and `legalization_report.txt` tabulates
+raw against legalized medians. One solve of a 120-block circuit takes about a
+minute and 2.5 GB of memory; the number of parallel workers is capped by the
+available memory.

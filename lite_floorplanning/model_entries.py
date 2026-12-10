@@ -117,7 +117,7 @@ def load_models_and_test_set(config: dict, indices_key: str, indices_default,
     missing = sorted({path for path in paths if not os.path.isfile(path)})
     if missing:
         raise SystemExit("checkpoint(s) not found:\n  " + "\n  ".join(missing)
-                         + "\nDownload the released model as described in README.md, 'Pretrained model'.")
+                         + "\nDownload the released model as described in README.md, 'Pretrained models'.")
 
     test_path = (config.get("dataset") or {}).get("test_path", test_path_default)
     if not test_path:
@@ -197,9 +197,14 @@ def build_entry_models(entries: list, shared_model_config: dict, device: str):
         ens = entry["ensemble"]
         paths = ens["checkpoint_paths"]
         members = [_get(p) for p in paths]
+        # Labels for the pick stats: the file stem (checkpoints/flow2_hpwl.pt ->
+        # flow2_hpwl), or the run directory when the stems repeat (every training
+        # run writes best_checkpoint.pt). Kept unique.
+        stems = [Path(p).stem for p in paths]
+        use_stem = len(set(stems)) == len(stems)
         member_names, seen = [], set()
-        for k, p in enumerate(paths):  # labels for pick stats — keep unique
-            name = Path(p).parent.name or f"member_{k}"
+        for k, p in enumerate(paths):
+            name = (Path(p).stem if use_stem else Path(p).parent.name) or f"member_{k}"
             if name in seen:
                 name = f"{name}#{k}"
             seen.add(name)
