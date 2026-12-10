@@ -1,0 +1,6 @@
+# Extra dependencies for FlowFloor_legalize.py (cpupc_legalizer/), on top of
+# requirements.txt. Inference, training and the flow analyses do not need them.
+
+casadi>=3.6       # nonlinear programming front end; ships the IPOPT solver
+scipy>=1.10
+networkx>=3.0

@@ -1,0 +1,21 @@
+# Dependencies for FlowFloor_inference.py, FlowFloor_training.py and the flow
+# analyses (FlowFloor_curvature.py, FlowFloor_diversity.py). FlowFloor_legalize.py
+# also needs requirements-legalizer.txt.
+# See tutorial_inference.md. Tested with Python 3.11.
+
+torch>=2.0
+numpy>=1.24
+matplotlib>=3.7
+shapely>=2.0
+pyyaml>=5.4
+tqdm>=4.60
+pillow>=9.0        # matplotlib's GIF writer, used for denoising.gif
+requests>=2.0      # imported by FloorSet's utils.py (via its dataset loader);
+                   # FlowFloor makes no network requests
+
+# Optional:
+#   huggingface_hub     download the pretrained checkpoint (see README.md)
+#   swanlab[dashboard]  log training metrics; training runs without it
+#   scipy               FlowFloor_diversity.py: Wilcoxon p-value of the paired
+#                       model comparison (omitted without scipy); the figures
+#                       fall back to a NumPy Spearman correlation

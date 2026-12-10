@@ -1,0 +1,77 @@
+# FlowFloor training, phase 2 of 3: add the wirelength (HPWL) loss.
+# Produces flowfloor_flow2_hpwl.
+#
+#   python FlowFloor_training.py configs/FlowFloor_training_phase2.yml
+#
+# Resumes from the best checkpoint of phase 1 (flowfloor_flow1): set
+# continual_learning.checkpoint_path to that run's best_checkpoint.pt.
+# Relative paths resolve against the repository root.
+
+OUTPUT_DIR: outputs/flowfloor_flow2_hpwl
+EXPERIMENT_NAME: flowfloor_flow2_hpwl
+
+continual_learning:
+  enabled: true
+  checkpoint_path: "outputs/flowfloor_flow1_<timestamp>_<rand>/best_checkpoint.pt"
+  # Warm restart: a fresh warmup -> resume_peak_lr -> cosine-to-min_lr cycle.
+  # Restarting a converged model at the full from-scratch peak_lr kicks it out of
+  # its minimum; a reduced peak still leaves room to learn the new terms.
+  resume_peak_lr: 0.00014
+  # Loss term(s) introduced in this phase. While any of them is still improving
+  # on validation, early stopping does not fire (adding a term first pushes the
+  # total loss up).
+  new_skills: [hpwl]
+  # Discard the saved AdamW moments: they do not fit the new loss landscape.
+  reset_optimizer: true
+
+dataset:
+  path: "data/floorset_lite"
+
+# Model architecture: identical in all three phases and in
+# configs/FlowFloor_inference.yml (see FlowFloor_training_phase1.yml).
+model:
+  coord_dim: 4            # block token = (cx, cy, w, h)
+  max_blocks: 120
+  max_pins: 500
+  hidden_dim: 640
+  num_attention_layers: 8
+  num_heads: 10           # 640 / 10 = 64 per head
+  num_mlp_layers: 2
+  ffn_dim: 2560           # 4 x hidden_dim
+  dropout: 0.0
+
+# Base distribution x_0: keep phase 1's mode (the modes are described in
+# FlowFloor_training_phase1.yml).
+base_noise:
+  mode: informative
+
+training:
+  max_epochs: 120
+  early_stopping_patience: 30
+  batch_size: 500               # per GPU
+  batch_size_eval: 1024
+  dataloader_num_workers: 8     # per GPU
+  val_fraction: 0.05            # seeded random split of the training partition
+  print_every: 1                # print progress every N epochs
+  n_checkpoints_to_save: 6      # periodic checkpoints, evenly spread over max_epochs (at 1/n, 2/n, ... of training); 0 disables
+
+  min_lr: 0.00002
+  peak_lr: 0.0002
+  warmup_lr_proportion: 0.1     # fraction of total steps of linear LR warmup, then cosine decay
+  grad_clip: 1.0                # max gradient norm
+  cfg_dropout_prob: 0.0         # prob. of replacing block_features with the CFG null token; 0 disables
+  constraint_dropout_prob: 0.1  # prob. of hiding the placement-constraint features and freeing
+                                # grad_mask for a sample; mutually exclusive with cfg_dropout_prob
+  initial_state_max_batches: 50 # batches used to measure the initial (normalizing) losses; 0 = all
+  ema_decay: 0.999              # EMA of the weights, used for validation and checkpoints; 0 disables
+  gradient_accumulation_steps: 2 # effective batch = batch_size x n_gpus x this
+
+loss_weights:
+  velocity: 0.4
+  area: 0.0
+  global_area: 0.0
+  overlap: 0.0
+  hpwl: 0.6
+  constraints: 0.0
+
+seed: 42

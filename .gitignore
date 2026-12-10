@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Data, checkpoints and run outputs (downloaded or generated, never committed)
+data/
+checkpoints/
+outputs/
+swanlab_logs/
+*.pt
+*.pth
+*.tar.gz
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

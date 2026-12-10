@@ -1,0 +1,51 @@
+# Config for FlowFloor_diversity.py — does each model keep the topological
+# variety of its base noise? Transitive-reduced constraint-graph entropy H_topo
+# of the N raw generated layouts (H_gen) vs the N base-noise layouts they started
+# from (H_init); ratio = H_gen / H_init per sample. Every model uses the same
+# per-sample seed, so models trained on the same prior start from identical noise
+# and are compared paired. Single process, single device.
+
+# Same schema as configs/FlowFloor_inference.yml: plain {name, checkpoint_path}
+# entries or ensembles. With >= 2 entries the report adds a paired comparison.
+models:
+  - name: "flowfloor_flow3_const"
+    checkpoint_path: "checkpoints/flow3_const.pt"   # the released model, see README.md
+  # - name: "flowfloor_flow2_hpwl"
+  #   checkpoint_path: "checkpoints/flow2_hpwl.pt"
+
+# A timestamped, randomly suffixed run directory is created under this prefix.
+output_dir: "outputs/FlowFloor_diversity"
+
+seed: 42
+
+dataset:
+  test_path: "data/LiteTensorDataTest"
+  # `all` (the 100-circuit test set) or a list of test indices for a quick run.
+  sample_indices: all
+
+# Must match the trained checkpoints (configs/FlowFloor_training_phase*.yml).
+model:
+  coord_dim: 4
+  max_blocks: 120
+  max_pins: 500
+  hidden_dim: 640
+  num_attention_layers: 8
+  num_heads: 10
+  num_mlp_layers: 2
+  ffn_dim: 2560
+  dropout: 0.0
+
+sampling:
+  n_candidates: 200        # pool size N per (model, sample); the ratio settles by ~100
+  n_steps: 50
+  solver: midpoint         # euler | midpoint | rk4
+  cfg_scale: 0.0
+  # candidate_batch_size: 50  # cap on candidates per forward batch (default: all N);
+                              # lower it if GPU memory runs out
+  guidance_scale: 0.0      # non-zero (+ a guidance: block, see FlowFloor_inference.yml)
+                           # measures the diversity of the GUIDED sampler
+
+diversity:
+  relative_margin: 0.01    # tau = this * max(layout width, height): min 1-D overlap for an edge
+  k_curve: [10, 25, 50, 100, 150, 200]   # sub-pool sizes for the convergence check (<= n_candidates)
+  k_trials: 20             # random sub-pools per size (the full pool is evaluated once)

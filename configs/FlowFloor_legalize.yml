@@ -1,0 +1,77 @@
+# Config for FlowFloor_legalize.py — optional legalization of the candidates a
+# FlowFloor_inference.py run saved (save_results: true). CPU only, no model:
+# the saved candidates of every sample, pooled over the run's models, go
+# through the floorset convex legalizer (cpupc_legalizer/, CasADi/IPOPT; see
+# docs/legalizer.md) with a die-size search per sample, then one legalized
+# candidate per sample is selected and scored with FloorSet's estimate_cost, as
+# inference does for raw candidates. Outputs: sample_XXXX/metrics.json per
+# sample, legalized_layouts/<model>/sample_XXXX/ for the legalized candidates.
+# Needs: pip install -r requirements-legalizer.txt
+
+# The FlowFloor_inference.py RUN directory (timestamped, containing
+# saved_layouts/), or its saved_layouts/ subdirectory. With the run directory,
+# each sample's metrics.json also carries the run's raw selection ("raw", read
+# from the run's sample_XXXX/metrics.json) for side-by-side comparison. Relative paths resolve against the repository root.
+input_run_dir: "outputs/FlowFloor_inference_YYYY-MM-DD_HH-MM_NNNN"
+
+# A timestamped, randomly suffixed run directory is created under this prefix.
+output_dir: "outputs/FlowFloor_legalize"
+
+dataset:
+  # The FloorSet-Lite test partition the inference run used; its reference
+  # solutions are needed only by estimate_cost when scoring.
+  test_path: "data/LiteTensorDataTest"
+
+# Optional subset of the saved <model>/sample_XXXX directories. A sample's
+# legalization set is the union of the candidates of every model kept here.
+# models match the models: entry names of the inference run, samples the
+# sample_XXXX directories (plain integers work too: 70 == "sample_0070"). Omit
+# or leave empty to keep everything.
+# filter:
+#   models: ["flowfloor_flow3_const"]
+#   samples: [10, 40]
+
+# Which legalized candidate is reported per sample, over the candidates of the
+# sample's set that legalized; same choices and weights as
+# FlowFloor_inference.yml (sampling.select_best_by / selection:).
+select_best_by: score    # "score" (pool-relative rule) | "hpwl" | "overlap"
+# Pool-relative candidate score (select_best_by: score). These are the weights
+# used in the paper. Omitting the block falls back to the code defaults
+# (lite_floorplanning/proxy_score.py: overlap 2, mib 1, cluster 1, the rest as
+# below), which select different candidates.
+selection:
+  hpwl_weight: 0.5
+  area_weight: 0.5
+  violation_weights:
+    overlap: 7.0
+    containment: 2.0
+    boundary: 1.0
+    mib: 3.0
+    cluster: 3.0
+    fixed_preplaced: 2.0
+    area_budget: 1.0
+
+legalizer:
+  max_iter: 500           # IPOPT iterations per solve
+  min_aspect_ratio: 0.3   # aspect-ratio range (w/h) of soft blocks
+  max_ratio: 3.0
+  alpha: 2.0              # log-sum-exp HPWL smoothing (null = max(die_w, die_h) / 20)
+  gamma: 1.0e+6           # die-size penalty weight, gamma * (W + H)
+  slack_lambda: 1.0e+6    # penalty on violated boundary / grouping constraints
+  align_soft_mib_to_hard: true   # soft MIB blocks take the shape of a hard block in their group
+  # Die-size search, per sample: try this many die scales ascending from each
+  # candidate's block bounding box (0) to the pin frame (1). At each scale every
+  # candidate of the sample is legalized; the sample stops at the first scale
+  # where ANY of its candidates legalizes, and only those candidates count as
+  # legalized (the others are not tried at larger dies). 1 = pin frame only.
+  n_die_scales: 5
+  # Parallel legalizer processes, one candidate solve each. Default: every CPU core,
+  # capped so that mem_per_worker_gb per worker fits in the available memory. A
+  # 120-block FloorSet-Lite circuit peaks at ~2.5 GB per solve.
+  mem_per_worker_gb: 3.0
+  # n_workers: 8          # set explicitly to override the memory-based default
+
+# Layout_<idx>_legalized.png (FloorSet's layout view) of every selected
+# legalized candidate, next to its metrics.json in sample_XXXX/.
+visualization:
+  enabled: false

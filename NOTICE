@@ -1,0 +1,18 @@
+FlowFloor
+Copyright 2026 The FlowFloor authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+FloorSet/ is a Git submodule referencing FloorSet by Intel Labs
+(https://github.com/IntelLabs/FloorSet), licensed under the Apache License,
+Version 2.0. It is used unmodified and is not distributed as part of this
+repository.
+
+The functions get_hard_color and visualize_lite in
+lite_floorplanning/visualization.py are adapted from visualize.py of FloorSet
+by Intel Labs, licensed under the Apache License, Version 2.0. The changes
+made by the FlowFloor authors are listed above them in that file.
+
+cpupc_legalizer/floorset_legalizer.py is the floorset convex legalizer written
+by the authors of CPUPC. It is not part of the public CPUPC repository and is
+included here with credit to its authors.

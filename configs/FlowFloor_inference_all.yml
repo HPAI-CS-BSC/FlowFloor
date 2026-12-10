@@ -1,0 +1,112 @@
+# Config for FlowFloor_inference.py that reproduces the paper's numbers: best of
+# 200 candidates on every one of the 100 FloorSet-Lite test circuits, with the
+# selection weights used in the paper. Single process, single device, seeded.
+# Reports the raw model output; FlowFloor_legalize.py then legalizes this run's
+# saved_layouts/ with configs/FlowFloor_legalize.yml (set its input_run_dir to
+# the run directory this config creates).
+#
+# Cost: 200 candidates x 100 samples = 20,000 sampled layouts (50 midpoint steps
+# each). It needs a GPU; the 200 candidates of a sample are integrated as one
+# batch. Saving every candidate (save_results: true, which
+# FlowFloor_legalize.py needs) writes 20,000 label files. For a quick look, use
+# configs/FlowFloor_inference.yml instead.
+#
+#     python FlowFloor_inference.py configs/FlowFloor_inference_all.yml
+#
+# Every model entry runs on every sample, and per sample the candidates of ALL
+# entries are pooled: one candidate is selected over the pool. Relative paths
+# resolve against the repository root.
+models:
+  - name: "flowfloor_flow3_const"
+    checkpoint_path: "checkpoints/flow3_const.pt"   # the released model, see README.md
+    # Each model samples from the base distribution it was trained with (read
+    # from the checkpoint; the released model uses "informative").
+
+# A timestamped, randomly suffixed run directory is created under this prefix,
+# so repeated runs never overwrite each other.
+output_dir: "outputs/FlowFloor_inference_all"
+
+seed: 42
+
+# Save EVERY candidate of every model entry and sample as a FloorSet-Lite label
+# .pth under <run_dir>/saved_layouts/<model>/sample_XXXX/, next to the single
+# shared input.pth for that model and sample. FlowFloor_legalize.py reads this
+# tree, so keep it on.
+save_results: true
+# Per-step trajectories of every candidate: off (20,000 x 51 files).
+save_trajectories: false
+
+# Experiment scope: the whole 100-circuit FloorSet-Lite test set.
+generation:
+  sample_indices: all
+
+dataset:
+  # FloorSet-Lite test partition: a directory of config_<i>/ subdirectories,
+  # each holding litedata_<j>.pth / litelabel_<j>.pth. See README.md, "Data".
+  test_path: "data/LiteTensorDataTest"
+
+# Must match the trained checkpoints (configs/FlowFloor_training_phase*.yml).
+model:
+  coord_dim: 4            # block token = (cx, cy, w, h)
+  max_blocks: 120
+  max_pins: 500           # not used at inference (parity only)
+  hidden_dim: 640
+  num_attention_layers: 8
+  num_heads: 10           # 640/10 = 64
+  num_mlp_layers: 2
+  ffn_dim: 2560           # 4 x hidden_dim
+  dropout: 0.0
+
+# ODE sampling parameters, as in the paper.
+sampling:
+  n_steps: 50
+  solver: midpoint       # explicit midpoint rule, 2 evals/step, 2nd order
+  cfg_scale: 0.0         # no classifier-free guidance
+  n_candidates: 200      # candidates generated per model entry and sample
+  # The whole set of 200 is sampled in one batch (candidate_batch_size unset).
+  # Set a number only if GPU memory runs out; chunking is RNG-neutral, so the
+  # candidates do not change.
+  # candidate_batch_size: 50
+  select_best_by: score  # the pool-relative rule below
+  guidance_scale: 0.0    # 0 = gradient guidance off.
+
+# Pool-relative candidate score (select_best_by: score):
+#   score = hpwl_weight * minmax(hpwl) + area_weight * minmax(area)
+#         + sum_v violation_weights[v] * violation_v
+# These are the weights used in the paper. Omitting the block falls back to the
+# code defaults (lite_floorplanning/proxy_score.py: overlap 2, mib 1,
+# cluster 1, the rest as below), which select different candidates.
+selection:
+  hpwl_weight: 0.5
+  area_weight: 0.5
+  violation_weights:
+    overlap: 7.0
+    containment: 2.0
+    boundary: 1.0
+    mib: 3.0
+    cluster: 3.0
+    fixed_preplaced: 2.0
+    area_budget: 1.0
+
+# Figures for the selected candidate, drawn only for five of the 100 samples
+# (one every 20), under sample_XXXX/. Metrics are written for every sample.
+visualization:
+  enabled: true
+  sample_indices: [0, 20, 40, 60, 80]
+  dpi: 150
+
+  # toggle individual outputs
+  enable_denoising_gif: true
+  enable_filmstrip: true
+  enable_quiver: true
+  enable_center_traces: true
+  enable_pred_vs_gt: true
+
+  # denoising GIF
+  gif_fps: 10
+  # filmstrip: number of snapshots between t=0 and t=1 (inclusive)
+  n_filmstrip_frames: 6
+  # velocity quiver: integration times to render (matched to nearest sampling step)
+  quiver_times: [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+  # multiplier on velocity-arrow length (arrows are drawn in data units)
+  arrow_scale: 1.0

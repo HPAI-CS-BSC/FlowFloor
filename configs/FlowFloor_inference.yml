@@ -1,0 +1,166 @@
+# Config for FlowFloor_inference.py — multi-model best-of-K inference on an
+# explicit set of FloorSet-Lite test samples, with per-sample visualization.
+# Single process, single device, seeded. Reports the raw model output (no
+# legalizer; FlowFloor_legalize.py is the optional post-processing step).
+#
+# Every model entry runs on every sample in `generation.sample_indices:`, and
+# per sample the candidates of ALL entries are pooled: one candidate is selected
+# over the pool. Each model entry is either a plain {name, checkpoint_path} or an
+# `ensemble` combining >= 2 checkpoints. Relative paths resolve against the
+# repository root.
+#
+# This is the quick tutorial run (5 candidates, 4 samples). The paper's numbers
+# come from configs/FlowFloor_inference_all.yml.
+models:
+  - name: "flowfloor_flow3_const"
+    checkpoint_path: "checkpoints/flow3_const.pt"   # the released model, see README.md
+    # Each model samples from the base distribution it was trained with (read
+    # from the checkpoint; the released model uses "informative"). Uncomment to
+    # force another one, for a deliberate cross-prior probe only:
+    # base_noise:
+    #   mode: uniform          # informative | uniform | gaussian
+
+  # Several entries can run together — every entry below samples the same
+  # samples from the same base noise, and their candidates are pooled per
+  # sample (one selected candidate per sample, over all entries). Ensembles
+  # combine >= 2 checkpoints, either per-step (greedy) or by weighted velocity
+  # average (avg). Uncomment and point at your own checkpoints to use them.
+  #
+  # - name: "flowfloor_flow2_hpwl"
+  #   checkpoint_path: "checkpoints/flow2_hpwl.pt"
+  # - name: "ens_greedy"
+  #   ensemble:
+  #     checkpoint_paths:
+  #       - "checkpoints/flow2_hpwl.pt"
+  #       - "checkpoints/flow3_const.pt"
+  #     mode: greedy           # greedy = per-step winner-take-step | avg = weighted velocity average
+  #     schedule:
+  #       exponent: 1.0        # w_ovl(t) = t^exponent, w_hpwl(t) = 1 - t^exponent (1.0 = linear)
+  # - name: "ens_avg"
+  #   ensemble:
+  #     checkpoint_paths:
+  #       - "checkpoints/flow2_hpwl.pt"
+  #       - "checkpoints/flow3_const.pt"
+  #     mode: avg              # weighted velocity average at every ODE step
+  #     weights: [0.5, 0.5]    # normalized; schedule unused in avg mode
+
+# A timestamped, randomly suffixed run directory is created under this prefix,
+# so repeated runs never overwrite each other.
+output_dir: "outputs/FlowFloor_inference"
+
+seed: 42
+
+# If true, save EVERY candidate of every model entry and sample as a
+# FloorSet-Lite label .pth under <run_dir>/saved_layouts/<model>/sample_XXXX/,
+# next to the single shared input.pth for that model and sample.
+# FlowFloor_legalize.py reads this tree.
+save_results: true
+# If true (and save_results is on), each candidate also gets a
+# cand_XXXXX_label/ folder with one label .pth per denoising step
+# (time00 = prior x_0 at t=0 ... time<n_steps> = final layout at t=1).
+save_trajectories: false
+
+# Experiment scope.
+generation:
+  # FloorSet-Lite test indices to run on, or `all` for the whole 100-circuit
+  # test set. Each index must be < len(FloorplanDatasetLiteTest); validated up
+  # front.
+  sample_indices: [10, 40, 70, 99]
+
+dataset:
+  # FloorSet-Lite test partition: a directory of config_<i>/ subdirectories,
+  # each holding litedata_<j>.pth / litelabel_<j>.pth. See README.md, "Data".
+  test_path: "data/LiteTensorDataTest"
+
+# Must match the trained checkpoints (configs/FlowFloor_training_phase*.yml).
+model:
+  coord_dim: 4            # block token = (cx, cy, w, h)
+  max_blocks: 120
+  max_pins: 500           # not used at inference (parity only)
+  hidden_dim: 640
+  num_attention_layers: 8
+  num_heads: 10           # 640/10 = 64
+  num_mlp_layers: 2
+  ffn_dim: 2560           # 4 x hidden_dim
+  dropout: 0.0
+
+# ODE sampling parameters.
+sampling:
+  n_steps: 50
+  solver: midpoint       # "euler" (1 eval/step) | "midpoint" (2 evals/step, explicit
+                         # midpoint rule, 2nd order) | "rk4" (4 evals/step, 4th order)
+  cfg_scale: 0.0         # >0 enables classifier-free guidance: v = (1+w)v_cond - w v_uncond
+  n_candidates: 5        # candidates generated per model entry and sample
+  # candidate_batch_size: 5  # candidates integrated together in one batch; lower it
+                             # if GPU memory runs out (default: all n_candidates)
+  select_best_by: score  # "score" (pool-relative rule below) | "hpwl" (lowest absolute
+                         # weighted HPWL) | "overlap" (lowest overlap %, ties by HPWL)
+
+  # ----- Classifier-style geometry guidance (lite_floorplanning/guidance.py) -----
+  # Off by default. Independent of cfg_scale: CFG reweights the model's own
+  # velocity, while guidance adds the negated gradient of analytic geometry
+  # penalties at every solver evaluation:
+  #     v <- v + guidance_scale * g(x, t, v)
+  # The model is frozen. Cost: one small backward per active term per solver
+  # evaluation, no extra network forwards. Guidance draws no random numbers, so
+  # candidate k starts from the same base noise as in the unguided run.
+  guidance_scale: 0.0    # 0 = off. Calibrate so guidance_scale * |corr| is ~10-30%
+                         # of |v| (set guidance.debug: true to print both).
+  # guidance:
+  #   eval_point: x1             # "x1" = score where the flow is heading | "xt" = where it is
+  #   guide_sizes: true          # false = move cx/cy only; true also resizes w/h (needs an area term)
+  #   normalize_terms: first_step  # "first_step" | "per_step" | "off"
+  #   normalize_total: false     # also rescale the combined correction
+  #   max_term_norm: 10.0        # first_step: cap on one term's inflation vs its reference
+  #   debug: false               # prints |v|, |corr| and the raw penalties per solver evaluation
+  #   terms:                     # overlap | hpwl_b2b | hpwl_p2b | area | global_area
+  #                              # weight = number (constant) or {schedule: const|ramp_up|ramp_down|gate, ...}
+  #     # Wirelength-dominant early, overlap-dominant late, so the trajectory finishes legal.
+  #     hpwl_b2b:    {schedule: ramp_down, w0: 0.55, w1: 0.0}   # 0.55 (1 - t)
+  #     hpwl_p2b:    {schedule: ramp_down, w0: 0.25, w1: 0.0}   # 0.25 (1 - t)
+  #     overlap:     {schedule: ramp_up,   w0: 0.0,  w1: 0.65}  # 0.65 t
+  #     area:        {schedule: ramp_up,   w0: 0.10, w1: 0.25}  # 0.10 + 0.15 t
+  #     global_area: 0.10                                       # constant (keep small)
+
+# Pool-relative candidate score, used only when select_best_by: score:
+#   score = hpwl_weight * minmax(hpwl) + area_weight * minmax(area)
+#         + sum_v violation_weights[v] * violation_v
+# These are the weights used in the paper. Omitting the block falls back to the
+# code defaults (lite_floorplanning/proxy_score.py: overlap 2, mib 1,
+# cluster 1, the rest as below), which select different candidates.
+selection:
+  hpwl_weight: 0.5
+  area_weight: 0.5
+  violation_weights:
+    overlap: 7.0
+    containment: 2.0
+    boundary: 1.0
+    mib: 3.0
+    cluster: 3.0
+    fixed_preplaced: 2.0
+    area_budget: 1.0
+
+# Figures for the selected candidate of every sample, under sample_XXXX/.
+visualization:
+  enabled: true
+  # Optional: draw figures only for these test indices (a subset of
+  # generation.sample_indices). Omit to draw them for every sample that is run;
+  # useful with `sample_indices: all`, where 100 sets of figures add up.
+  # sample_indices: [10, 40]
+  dpi: 150
+
+  # toggle individual outputs
+  enable_denoising_gif: true
+  enable_filmstrip: true
+  enable_quiver: true
+  enable_center_traces: true
+  enable_pred_vs_gt: true
+
+  # denoising GIF
+  gif_fps: 10
+  # filmstrip: number of snapshots between t=0 and t=1 (inclusive)
+  n_filmstrip_frames: 6
+  # velocity quiver: integration times to render (matched to nearest sampling step)
+  quiver_times: [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+  # multiplier on velocity-arrow length (arrows are drawn in data units)
+  arrow_scale: 1.0

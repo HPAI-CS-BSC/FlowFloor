@@ -1,0 +1,80 @@
+# FlowFloor training, phase 1 of 3: flow-matching velocity loss only, from scratch.
+# Produces flowfloor_flow1.
+#
+#   python FlowFloor_training.py configs/FlowFloor_training_phase1.yml
+#
+# The paper's model was trained in three phases that each add loss terms on top
+# of the previous phase's best checkpoint:
+#   phase 1  flowfloor_flow1        velocity                       (this file)
+#   phase 2  flowfloor_flow2_hpwl   + hpwl                         FlowFloor_training_phase2.yml
+#   phase 3  flowfloor_flow3_const  + area, global_area, overlap   FlowFloor_training_phase3.yml
+# Relative paths resolve against the repository root.
+
+OUTPUT_DIR: outputs/flowfloor_flow1   # a _<timestamp>_<rand> suffix is appended per run
+EXPERIMENT_NAME: flowfloor_flow1
+
+continual_learning:
+  enabled: false           # phase 1 trains from scratch
+
+dataset:
+  # Extracted FloorSet-Lite training partition (the floorset_lite/ directory with
+  # worker_<i>/layouts* shards). See README.md, "Data".
+  path: "data/floorset_lite"
+
+# Model architecture. Must be identical in all three phases (each one resumes
+# from the previous phase's weights) and in configs/FlowFloor_inference.yml.
+model:
+  coord_dim: 4            # block token = (cx, cy, w, h)
+  max_blocks: 120
+  max_pins: 500
+  hidden_dim: 640
+  num_attention_layers: 8
+  num_heads: 10           # 640 / 10 = 64 per head
+  num_mlp_layers: 2
+  ffn_dim: 2560           # 4 x hidden_dim
+  dropout: 0.0
+
+# Base distribution x_0 the flow starts from (lite_floorplanning/geometry_utils.py).
+#   informative: the paper's constraint-aware prior (area-based sizing, MIB shared
+#                shapes, pin-centroid seeding, boundary snapping, cluster blending).
+#   uniform:     ablation arm, conditioning-free: cx, cy uniform over the feasible
+#                range and w, h ~ U(0.05, 0.3).
+#   gaussian:    ablation arm, independent normals moment-matched to `uniform`.
+# Fixed/preplaced coordinates are pinned to their target in ALL modes. The mode
+# is recorded in every checkpoint and inference reads it back. Keep it the same
+# across the three phases.
+base_noise:
+  mode: informative
+
+training:
+  max_epochs: 120
+  early_stopping_patience: 15
+  batch_size: 500               # per GPU
+  batch_size_eval: 1024
+  dataloader_num_workers: 8     # per GPU
+  val_fraction: 0.05            # seeded random split of the training partition
+  print_every: 1                # print progress every N epochs
+  n_checkpoints_to_save: 6      # periodic checkpoints, evenly spread over max_epochs (at 1/n, 2/n, ... of training); 0 disables
+
+  min_lr: 0.00002
+  peak_lr: 0.0002
+  warmup_lr_proportion: 0.1     # fraction of total steps of linear LR warmup, then cosine decay
+  grad_clip: 1.0                # max gradient norm
+  cfg_dropout_prob: 0.0         # prob. of replacing block_features with the CFG null token; 0 disables
+  constraint_dropout_prob: 0.1  # prob. of hiding the placement-constraint features and freeing
+                                # grad_mask for a sample; mutually exclusive with cfg_dropout_prob
+  initial_state_max_batches: 50 # batches used to measure the initial (normalizing) losses; 0 = all
+  ema_decay: 0.999              # EMA of the weights, used for validation and checkpoints; 0 disables
+  gradient_accumulation_steps: 2 # effective batch = batch_size x n_gpus x this
+
+# Loss weights. Every term is divided by its own value at the start of the run,
+# so the weights are directly comparable. 0 switches a term off.
+loss_weights:
+  velocity: 1.0
+  area: 0.0
+  global_area: 0.0
+  overlap: 0.0
+  hpwl: 0.0
+  constraints: 0.0
+
+seed: 42

@@ -1,0 +1,67 @@
+# Config for FlowFloor_curvature.py — how straight each model's flow is
+# (Bansal et al., "On the Convergence and Straightness of Rectified Flow",
+# arXiv:2410.14949) and how many ODE steps it actually needs.
+#
+# Per FloorSet-Lite test sample and model: N candidates integrated over
+# sampling.n_steps (the REFERENCE, full trajectories kept -> gamma_1, gamma_2,T, S,
+# acceleration profile), then the same N candidates re-integrated from
+# the SAME base noise at every curvature.step_sweep n (paired endpoint error +
+# change in HPWL / overlap -> the ideal step count n*). Every model uses the same
+# per-sample seed, so models trained on the same prior start from identical noise.
+# Single process, single device.
+
+# Same schema as configs/FlowFloor_inference.yml: plain {name, checkpoint_path}
+# entries or ensembles. With >= 2 entries the plots overlay the models and the
+# report adds a MODEL COMPARISON table.
+models:
+  - name: "flowfloor_flow3_const"
+    checkpoint_path: "checkpoints/flow3_const.pt"   # the released model, see README.md
+  # - name: "flowfloor_flow2_hpwl"
+  #   checkpoint_path: "checkpoints/flow2_hpwl.pt"
+
+# A timestamped, randomly suffixed run directory is created under this prefix.
+output_dir: "outputs/FlowFloor_curvature"
+
+# Per-sample reseeding from this base seed: candidate k starts from the same base
+# noise at every n of the sweep (asserted).
+seed: 42
+
+dataset:
+  test_path: "data/LiteTensorDataTest"
+  # `all` (the 100-circuit test set) or a list of test indices for a quick run.
+  sample_indices: all
+
+# Must match the trained checkpoints (configs/FlowFloor_training_phase*.yml).
+model:
+  coord_dim: 4
+  max_blocks: 120
+  max_pins: 500
+  hidden_dim: 640
+  num_attention_layers: 8
+  num_heads: 10
+  num_mlp_layers: 2
+  ffn_dim: 2560
+  dropout: 0.0
+
+sampling:
+  n_candidates: 20         # N — candidates per sample, integrated as one batch
+  n_steps: 200             # reference trajectory (fine grid); every sweep n must be < this
+  solver: euler            # euler (the paper's estimators exactly) | midpoint | rk4
+                           # (midpoint / rk4: the step velocity (x_{i+1} - x_i) / dt is the
+                           # effective velocity of each step)
+  cfg_scale: 0.0
+  # candidate_batch_size: 20  # cap on candidates per forward batch (default: all N)
+  guidance_scale: 0.0      # non-zero (+ a guidance: block, see FlowFloor_inference.yml)
+                           # measures the GUIDED field instead
+
+curvature:
+  step_sweep: [1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+  # RMS per-coordinate tolerances (normalized die units) for the ideal step count n*:
+  # smallest n whose median sweep endpoint error vs the reference is <= each one.
+  err_tolerances: [1.0e-2]
+  hpwl_tolerance_pct: 0.5      # n*_hpwl: smallest n whose median |dHPWL| vs reference <= this
+  overlap_tolerance_pct: 0.5   # n*_overlap: same for |d overlap|, in percentage points
+                               # of the overlap fraction
+
+plots:
+  dpi: 150
