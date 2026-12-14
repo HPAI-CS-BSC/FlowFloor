@@ -24,8 +24,8 @@ step ([Legalization](#legalization-optional)).
        alt="FlowFloor turning a noisy initial layout into a floorplan over 50 ODE steps">
 </p>
 
-*FlowFloor (`flow3_const`) generating a floorplan for FloorSet-Lite test
-circuit 40 (`config_61`): 50 midpoint steps from the constraint-aware prior
+*Floorplan generation for FloorSet-Lite test circuit 40 (`config_61`):
+50 midpoint steps from the constraint-aware prior
 (t = 0) to the final layout (t = 1), best of 8 candidates. Colors mark
 placement constraints (red cluster, olive boundary, green MIB, violet fixed,
 blue preplaced, gray none); dashed outlines are the reference solution.*
@@ -90,7 +90,7 @@ architecture (97.6M parameters):
 |------|----------------|------------|
 | `flow1.pt` | 1, from scratch | navigate the floorplan space with straight trajectories |
 | `flow2_hpwl.pt` | 2, from phase 1 | wirelength-oriented sampling; ensemble member |
-| **`flow3_const.pt`** | 3, from phase 2 | constraint-aware sampling; ensemble member |
+| `flow3_const.pt` | 3, from phase 2 | constraint-aware sampling; ensemble member |
 
 ```bash
 pip install -U huggingface_hub     # the `hf` command needs a recent version
@@ -149,7 +149,7 @@ python FlowFloor_diversity.py --replot <run_dir>    # re-render the PDFs, no sam
 The defaults are sized for a GPU. Set `dataset.sample_indices` to a short list
 for a quick run on a CPU.
 
-## Legalization (optional)
+## Legalization
 
 FlowFloor's layouts are evaluated as generated. To turn them into
 overlap-free floorplans, `FlowFloor_legalize.py` runs a convex legalizer over
