@@ -14,5 +14,5 @@ by Intel Labs, licensed under the Apache License, Version 2.0. The changes
 made by the FlowFloor authors are listed above them in that file.
 
 cpupc_legalizer/floorset_legalizer.py is the floorset convex legalizer written
-by the authors of CPUPC. It is not part of the public CPUPC repository and is
-included here with credit to its authors.
+by the authors of CPUPC (https://github.com/jordicf/CPUPC). It is not part of
+the public CPUPC repository and is included here with credit to its authors.

@@ -384,7 +384,7 @@ python FlowFloor_legalize.py
 ```
 
 The saved candidates of each circuit, pooled over the run's models, go
-through a convex legalizer (CasADi/IPOPT, written by the authors of CPUPC).
+through a convex legalizer (CasADi/IPOPT, written by the authors of [CPUPC](https://github.com/jordicf/CPUPC)).
 It enforces non-overlap, die containment, block areas and the fixed and
 preplaced shapes as hard constraints. MIB, cluster and boundary constraints
 are soft: a legalized layout can still violate them, and `estimate_cost`

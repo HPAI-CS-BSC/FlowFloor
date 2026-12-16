@@ -169,7 +169,7 @@ python FlowFloor_legalize.py
 One legalized candidate per circuit is selected with the same rule as
 inference and scored with FloorSet's `estimate_cost`; each
 `sample_XXXX/metrics.json` lists it next to the raw selection. The legalizer
-(CasADi / IPOPT) was written by the authors of CPUPC and is included in
+(CasADi / IPOPT) was written by the authors of [CPUPC](https://github.com/jordicf/CPUPC) and is included in
 `cpupc_legalizer/` with their credit. It runs on CPU.
 
 ## Training
@@ -215,7 +215,7 @@ prior it was trained with; the three released checkpoints use `informative`.
 | `FlowFloor_curvature.py`, `FlowFloor_diversity.py` | Flow analyses: trajectory straightness and step count; topological diversity. |
 | `FlowFloor_legalize.py` | Optional legalization and scoring of the candidates an inference run saved. |
 | `configs/` | YAML configs: inference (the quick tutorial run and the paper-scale `FlowFloor_inference_all.yml`), the flow analyses, legalization, and the three training phases. |
-| `cpupc_legalizer/` | The convex legalizer by the authors of CPUPC, and its FloorSet-Lite I/O. |
+| `cpupc_legalizer/` | The convex legalizer by the authors of [CPUPC](https://github.com/jordicf/CPUPC), and its FloorSet-Lite I/O. |
 | `FloorSet/` | Git submodule: Intel Labs' FloorSet, whose cost function scores every layout (see below). |
 
 The modules of `lite_floorplanning/`:
@@ -255,4 +255,4 @@ A citation will be added once the paper is public.
 Apache-2.0, see [`LICENSE`](LICENSE). FloorSet, the `FloorSet/` submodule,
 keeps its own Apache-2.0 license; `lite_floorplanning/visualization.py` adapts
 two of its functions. `cpupc_legalizer/floorset_legalizer.py` is the work of
-the authors of CPUPC. See [`NOTICE`](NOTICE).
+the authors of [CPUPC](https://github.com/jordicf/CPUPC). See [`NOTICE`](NOTICE).

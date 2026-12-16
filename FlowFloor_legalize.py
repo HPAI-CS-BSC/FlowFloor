@@ -6,8 +6,9 @@ The FlowFloor numbers reported by ``FlowFloor_inference.py`` (and in the paper)
 are raw model output. This script is a separate, optional post-processing step:
 it takes a finished inference run that was saved with ``save_results: true`` and
 runs the floorset convex legalizer (CasADi / IPOPT, ``cpupc_legalizer/``; written
-by the authors of CPUPC) on the saved candidates of every sample, then scores
-the result the way inference scores raw layouts. CPU only, no model.
+by the authors of CPUPC, https://github.com/jordicf/CPUPC) on the saved
+candidates of every sample, then scores the result the way inference scores raw
+layouts. CPU only, no model.
 
   1. Input: ``input_run_dir`` — an inference run directory or its
      ``saved_layouts/``. Every ``<model>/sample_<idx>/`` holding an ``input.pth``

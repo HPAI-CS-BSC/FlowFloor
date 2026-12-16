@@ -1,5 +1,6 @@
-# Floorset convex legalizer, written by the authors of CPUPC and shared with
-# us; it is not part of the public CPUPC repository. Included here with credit
+# Floorset convex legalizer, written by the authors of CPUPC
+# (https://github.com/jordicf/CPUPC) and shared with us; it is not part of the
+# public CPUPC repository. Included here with credit
 # to its authors (see NOTICE). Changes from the version we received: the
 # command-line entry point was removed (FlowFloor_legalize.py drives it), and
 # optimize_floorplan(output_image=None) skips the floorplan PNG.
