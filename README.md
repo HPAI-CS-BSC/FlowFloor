@@ -8,7 +8,16 @@
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Model-ffc107)](https://huggingface.co/HPAI-CS-BSC/FlowFloor)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
+<img src="flowfloor_denoising.gif" width="480"
+     alt="FlowFloor turning a noisy initial layout into a floorplan over 50 ODE steps">
+
 </div>
+
+*Floorplan generation for FloorSet-Lite test circuit 40 (`config_61`):
+50 midpoint steps from the constraint-aware prior
+(t = 0) to the final layout (t = 1). Colors mark
+placement constraints (red cluster, olive boundary, green MIB, violet fixed,
+blue preplaced, gray none); dashed outlines are the reference solution.*
 
 Code for **FlowFloor**, a flow-matching model that generates VLSI floorplans on
 the [FloorSet-Lite](https://github.com/IntelLabs/FloorSet) benchmark. It
@@ -28,17 +37,6 @@ candidates are sampled per problem and the best one is picked by a
 reference-free score. The numbers `FlowFloor_inference.py` reports come from
 the raw model output; legalization is a separate, post-processing
 step ([Legalization](#legalization-optional)).
-
-<p align="center">
-  <img src="flowfloor_denoising.gif" width="480"
-       alt="FlowFloor turning a noisy initial layout into a floorplan over 50 ODE steps">
-</p>
-
-*Floorplan generation for FloorSet-Lite test circuit 40 (`config_61`):
-50 midpoint steps from the constraint-aware prior
-(t = 0) to the final layout (t = 1), best of 8 candidates. Colors mark
-placement constraints (red cluster, olive boundary, green MIB, violet fixed,
-blue preplaced, gray none); dashed outlines are the reference solution.*
 
 The trained models are on the Hugging Face Hub:
 [**HPAI-CS-BSC/FlowFloor**](https://huggingface.co/HPAI-CS-BSC/FlowFloor)
