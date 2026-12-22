@@ -1,4 +1,14 @@
+<div align="center">
+
 # FlowFloor
+
+**Flow Matching with Informed Initial Distribution and Curriculum Learning for VLSI Floorplanning**
+
+[![arXiv](https://img.shields.io/badge/arXiv-2612.33737-b31b1b.svg)](https://arxiv.org/abs/2612.33737)
+[![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Model-ffc107)](https://huggingface.co/HPAI-CS-BSC/FlowFloor)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+
+</div>
 
 Code for **FlowFloor**, a flow-matching model that generates VLSI floorplans on
 the [FloorSet-Lite](https://github.com/IntelLabs/FloorSet) benchmark. It
@@ -248,7 +258,19 @@ FloorSet's `visualize.py`; the changes are listed in its source.
 
 ## Citation
 
-A citation will be added once the paper is public.
+If you use FlowFloor in your research, please cite our paper:
+
+```bibtex
+@misc{albertibinimelis2026flowfloorflowmatchinginformed,
+      title={FlowFloor: Flow Matching with Informed Initial Distribution and Curriculum Learning for VLSI Floorplanning}, 
+      author={Miquel Alberti-Binimelis and Pablo Agustin Martin-Torres and Yilihamujiang Yimamu and Emanuele Parisi and Jose Fernando Nuñez and Blanca Llauradó and Axel Martin Romero Antolin and Roger Figueras Bagué and Jezabel Curbelo and Miquel Moreto and Dario Garcia-Gasulla and Francesc Moll and Jordi Cortadella and Gokcen Kestor},
+      year={2026},
+      eprint={2612.33737},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2612.33737}, 
+}
+```
 
 ## License
 
